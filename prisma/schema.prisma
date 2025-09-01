@@ -1,0 +1,348 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum AdminStatus {
+  Active @map("active")
+
+  @@map("admin_status")
+}
+
+model Admin {
+  id           Int         @id @default(autoincrement())
+  firstname    String
+  lastname     String
+  email        String      @unique
+  profileImage String?     @map("profile_image")
+  status       AdminStatus @default(Active)
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  meta         AdminMeta?
+
+  @@map("admin")
+}
+
+model AdminMeta {
+  passwordSalt String? @map("password_salt")
+  passwordHash String? @map("password_hash")
+  admin        Admin   @relation(fields: [adminId], references: [id])
+  adminId      Int     @unique() @map("admin_id")
+
+  @@map("admin_meta")
+}
+
+enum Gender {
+  Male   @map("male")
+  Female @map("female")
+  Other  @map("other")
+
+  @@map("gender")
+}
+
+enum UserStatus {
+  Active  @map("active")
+  Blocked @map("blocked")
+
+  @@map("user_status")
+}
+
+model User {
+  id           Int        @id @default(autoincrement())
+  userId       String?    @unique @default(dbgenerated("floor(random() * 9000000)+1000000::int"))
+  firstname    String
+  lastname     String
+  username     String?    @unique
+  email        String     @unique
+  gender       Gender?
+  dob          DateTime?
+  dialCode     String?    @map("dial_code")
+  mobile       String?    @unique
+  profileImage String?    @map("profile_image")
+  isVerified   Boolean    @default(false) @map("is_verified")
+  country      String?
+  status       UserStatus @default(Active)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  remark           UserRemark[]
+  meta             UserMeta?
+  settings         UserSetting[]
+  quizParticipants QuizParticipants[]
+
+  lifeToken     Int     @default(0)
+  gemsBalance   Decimal @default(0.00) @db.Decimal(10, 2)
+  walletBalance Decimal @default(0.00) @db.Decimal(10, 2)
+
+  @@map("user")
+}
+
+model UserRemark {
+  id   Int     @id @default(autoincrement())
+  text String?
+
+  user      User     @relation(fields: [userId], references: [id])
+  userId    Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("user_remark")
+}
+
+model UserMeta {
+  googleId     String? @unique @map("google_id")
+  passwordSalt String? @map("password_salt")
+  passwordHash String? @map("password_hash")
+  user         User    @relation(fields: [userId], references: [id])
+  userId       Int     @unique() @map("user_id")
+
+  @@map("user_meta")
+}
+
+enum OtpTransport {
+  Email  @map("email")
+  Mobile @map("mobile")
+
+  @@map("otp_transport")
+}
+
+model Otp {
+  code             String
+  attempt          Int          @default(1) @db.SmallInt
+  lastSentAt       DateTime     @default(now()) @map("last_sent_at")
+  retries          Int          @default(0) @db.SmallInt
+  transport        OtpTransport
+  target           String
+  lastCodeVerified Boolean      @default(false) @map("last_code_verified")
+  blocked          Boolean      @default(false)
+
+  @@unique([transport, target])
+  @@map("otp")
+}
+
+enum SettingType {
+  Binary       @map("binary")
+  MultiSelect  @map("multi_select")
+  SingleSelect @map("single_select")
+
+  @@map("setting_type")
+}
+
+enum SettingContext {
+  User   @map("user")
+  System @map("System")
+
+  @@map("setting_context")
+}
+
+model Setting {
+  id               Int             @id @default(autoincrement())
+  mappedTo         String          @map("mapped_to")
+  text             String          @default("")
+  description      String          @default("")
+  type             SettingType
+  context          SettingContext
+  default          Json
+  isDefinedOptions Boolean         @map("is_defined_options")
+  subSettings      Setting[]       @relation("SubSettings")
+  dependsOn        Setting?        @relation("SubSettings", fields: [parentId], references: [id])
+  parentId         Int?            @map("parent_id")
+  options          SettingOption[]
+  userSettings     UserSetting[]
+  systemSettings   SystemSetting[]
+
+  @@unique([context, mappedTo])
+  @@map("setting")
+}
+
+model SettingOption {
+  id        Int     @id @default(autoincrement())
+  text      String  @default("")
+  value     String
+  setting   Setting @relation(fields: [settingId], references: [id])
+  settingId Int     @map("setting_id")
+
+  @@unique([settingId, value])
+  @@map("setting_option")
+}
+
+model UserSetting {
+  selection Json
+  user      User    @relation(fields: [userId], references: [id])
+  userId    Int     @map("user_id")
+  setting   Setting @relation(fields: [settingId], references: [id])
+  settingId Int     @map("setting_id")
+
+  @@id([userId, settingId])
+  @@map("user_setting")
+}
+
+model SystemSetting {
+  selection Json
+  setting   Setting @relation(fields: [settingId], references: [id])
+  settingId Int     @map("setting_id")
+
+  @@id([settingId])
+  @@map("system_setting")
+}
+
+// Daily Quize
+enum Region {
+  UK_IRELAND
+  NORTH_AFRICA
+  LATIN_AMERICA
+}
+
+enum QuizStatus {
+  SCHEDULED
+  DRAFT
+  LIVE
+  COMPLETED
+}
+
+enum EntryFeeType {
+  MONEY
+  GEMS
+}
+
+enum QuizType {
+  Daily_Quiz
+  General_Knowledge
+  Higher_and_Lower
+}
+
+enum Language {
+  ENGLISH
+  FRENCH
+  SPANISH
+  PORTUGUESE
+}
+
+model QuizEntryFee {
+  id             Int          @id @default(autoincrement())
+  entryFeeAmount Int          @map("entry_fees")
+  entryFeeType   EntryFeeType @map("entry_fee_type")
+  quizId         Int          @map("quiz_id")
+  quiz           Quiz         @relation(fields: [quizId], references: [id])
+
+  @@index([quizId, entryFeeAmount, entryFeeType])
+  @@map("quiz_entry_fee")
+}
+
+model Quiz {
+  id                     Int      @id @default(autoincrement())
+  quizId                 String?  @unique @default(dbgenerated("floor(random() * 9000000)+1000000::int"))
+  type                   QuizType
+  title                  String
+  scheduledAt            DateTime @map("schedule_at")
+  platformCommissionRate Decimal  @map("platform_commission_rate") @db.Decimal(4, 2)
+  introDuration          Int      @map("intro_duration")
+  questionTimeLimit      Int      @default(10) @map("question_time_limit")
+  gapBetweenQuestions    Int      @default(3) @map("gap_between_questions")
+  isExtraLifeApplicable  Boolean  @map("is_extra_life_applicable")
+  extraLifeCutoffIndex   Int      @default(5) @map("extra_life_cutoff_index")
+  questionCount          Int      @map("quiz_qn_count")
+  prizePool              Decimal  @map("price_pool") @db.Decimal(10, 2)
+
+  status        QuizStatus @default(SCHEDULED)
+  language      Language
+  region        Region
+  quizTotalTime Int        @map("quiz_total_time")
+  videoUrl      String     @map("video_url")
+
+  quizEntryFees   QuizEntryFee[]
+  questions       Question[]
+  participants    QuizParticipants[]
+  completedReport CompletedQuizReports?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([language])
+  @@index([scheduledAt])
+  @@index([region, status])
+  @@map("quiz")
+}
+
+model Question {
+  id      Int        @id @default(autoincrement())
+  quizId  Int        @map("quiz_id")
+  quiz    Quiz       @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  text    String     @map("text")
+  options QnOption[] @relation("QuestionOptions")
+
+  correctOptionId Int?      @unique @map("correct_option_id")
+  correctOption   QnOption? @relation(fields: [correctOptionId], references: [id])
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+
+  @@map("quiz_qn")
+}
+
+model QnOption {
+  id              Int       @id @default(autoincrement())
+  text            String
+  questionId      Int       @map("question_id")
+  question        Question  @relation("QuestionOptions", fields: [questionId], references: [id], onDelete: Cascade)
+  isCorrectAnswer Boolean   @map("is_correct_answer")
+  Question        Question?
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+
+  @@map("quiz_qn_options")
+}
+
+model QuizParticipants {
+  id     Int  @id @default(autoincrement())
+  quizId Int  @map("quiz_id")
+  userId Int  @map("user_id")
+  quiz   Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  entryFeeAmount Decimal      @map("entry_fees") @db.Decimal(10, 2)
+  entryFeeType   EntryFeeType @map("entry_fee_type")
+
+  usedLifeTokens   Int     @default(0) @map("used_life_token")
+  attemptedQnCount Int     @default(0) @map("attempt_qn_count")
+  currentQuestion  Int     @default(0) @map("current_qn_index")
+  score            Int     @default(0)
+  isEliminated     Boolean @default(false) @map("is_eliminated")
+
+  joinedAt       DateTime  @default(now()) @map("joined_at")
+  lastAnsweredAt DateTime? @map("last_answered_at")
+  finishedAt     DateTime? @map("finished_at")
+
+  @@unique([quizId, userId])
+  @@index([quizId])
+  @@index([userId])
+  @@index([entryFeeType])
+  @@map("quiz_participants")
+}
+
+model CompletedQuizReports {
+  id     Int  @id @default(autoincrement())
+  quizId Int  @unique @map("quiz_id")
+  quiz   Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  totalParticipants Int @default(0) @map("quiz_participants")
+  totaleEliminated  Int @default(0) @map("eliminated_participants")
+
+  gemsPrizePool Decimal @default(0.00) @map("gems_price_pool") @db.Decimal(20, 2)
+  gemCommission Decimal @default(0.00) @map("pt_gems_commission") @db.Decimal(20, 2)
+
+  moneyPrizePool  Decimal @default(0.00) @map("money_price_pool") @db.Decimal(20, 2)
+  moneyCommission Decimal @default(0.00) @map("pt_money_commission") @db.Decimal(20, 2)
+
+  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("completed_quiz_reports")
+}
